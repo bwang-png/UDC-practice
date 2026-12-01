@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Place the Definitions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=Source+Serif+4:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cardinal: #8c1515;
+    --cardinal-dark: #6e1010;
+    --heading: #95151a;
+    --text: #2e2d29;
+    --body: #292c2c;
+    --muted: #585754;
+    --rule: #e4e4e3;
+    --blue: #adcfe2;
+    --blue-light: #e3f0f7;
+    --board: #efefee;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #ffffff;
+    color: var(--body);
+    font-family: "Source Sans 3", "Source Sans Pro", Lato, Arial, sans-serif;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+
+  /* The scene is designed at 1200 x 760 and scaled to fit the frame width. */
+  .fit { position: relative; width: 100%; aspect-ratio: 1200 / 760; }
+  .scene {
+    position: absolute; top: 0; left: 0;
+    width: 1200px; height: 760px;
+    transform-origin: 0 0;
+    background: var(--board);
+    border-radius: 18px;
+    overflow: hidden;
+  }
+
+  /* Left column: definitions to place, then feedback */
+  .side {
+    position: absolute; left: 0; top: 0;
+    width: 336px; height: 760px;
+    background: #ffffff;
+    border-right: 1px solid var(--rule);
+  }
+  .side-step {
+    position: absolute; left: 22px; top: 18px; width: 292px;
+    margin: 0;
+    font-size: 15px; line-height: 1.45; color: var(--muted);
+  }
+  .submit {
+    position: absolute; left: 22px; width: 292px;
+    font: 700 16px/1 "Source Sans 3", Arial, sans-serif;
+    border-radius: 6px;
+    padding: 13px 20px;
+    cursor: pointer;
+    border: 2px solid var(--cardinal);
+    background: var(--cardinal); color: #fff;
+  }
+  .submit:hover { background: var(--cardinal-dark); border-color: var(--cardinal-dark); }
+  .submit:disabled { background: #c4c4c4; border-color: #c4c4c4; cursor: not-allowed; }
+  .submit:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+  .feedback {
+    position: absolute; inset: 0;
+    bottom: 74px;
+    padding: 18px 22px 12px;
+    overflow-y: auto;
+    display: none;
+    font-size: 14px; line-height: 1.5;
+  }
+  .done .feedback { display: block; }
+  .done .side-step, .done #submit { display: none; }
+  .feedback h2 { margin: 0 0 10px; font-size: 22px; line-height: 1.3; color: var(--heading); }
+  .feedback .intro { margin: 0 0 14px; color: var(--muted); }
+  .feedback h3 { margin: 0 0 2px; font-size: 16px; line-height: 1.35; color: var(--cardinal); }
+  .feedback .where { margin: 0 0 4px; font-weight: 700; color: var(--text); }
+  .feedback section { margin: 0 0 13px; }
+  .feedback section:last-child { margin-bottom: 0; }
+  .feedback p { margin: 0 0 6px; }
+  .feedback ul { margin: 4px 0 0; padding-left: 20px; }
+  .feedback li { margin: 0 0 4px; }
+
+  /* Triangle */
+  .board svg { position: absolute; inset: 0; pointer-events: none; }
+  .node {
+    position: absolute;
+    width: 84px; height: 84px;
+    margin: -42px 0 0 -42px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 4px 10px rgba(0,0,0,.14);
+    display: grid; place-items: center;
+    font: 700 38px/1 "Source Sans 3", Arial, sans-serif;
+    color: var(--cardinal);
+    pointer-events: none;
+  }
+  .label {
+    position: absolute;
+    transform: translateX(-50%);
+    font-family: "Source Serif 4", "Source Serif Pro", Georgia, serif;
+    font-size: 28px; line-height: 1;
+    color: var(--text);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .label b { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+
+  /* Definition cards (learner's and sample answer share one look) */
+  .card {
+    position: absolute;
+    width: 292px;
+    padding: 11px 14px 9px;
+    border-radius: 6px;
+    background: #e3e3e1;
+    border: 1.5px solid #c4c4c4;
+    box-shadow: 0 2px 6px rgba(0,0,0,.12);
+    font-size: 14px; line-height: 1.4;
+    color: var(--text);
+    z-index: 2;
+    transition: box-shadow .15s ease, background .15s ease, border-color .15s ease;
+  }
+  .card .quote { font-weight: 700; margin: 0 0 4px; }
+  .card .src { margin: 0; text-align: right; font-size: 13px; color: var(--muted); }
+  .card.mine { cursor: grab; touch-action: none; user-select: none; }
+  .card.placed { background: var(--blue-light); border-color: var(--blue); }
+  .card.moving { transition: left .7s ease, top .7s ease, background .3s ease, border-color .3s ease; }
+  .done .card { background: #ffffff; border: 2px solid var(--cardinal); cursor: default; box-shadow: 0 4px 12px rgba(0,0,0,.16); }
+  .card .tag { display: none; position: absolute; top: -11px; left: 12px; background: var(--cardinal); color: #fff; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; padding: 1px 8px; border-radius: 4px; }
+  .done .card .tag { display: block; }
+  .board-title { display: none; position: absolute; left: 360px; top: 22px; margin: 0; padding: 6px 14px; background: var(--cardinal); color: #fff; font-size: 18px; font-weight: 700; border-radius: 6px; }
+  .done .board-title { display: block; }
+  .again { display: none; top: auto; bottom: 18px; }
+  .done .again { display: block; }
+  .card.mine:focus-visible { outline: 3px solid var(--cardinal); outline-offset: 2px; }
+  .card.dragging { cursor: grabbing; box-shadow: 0 10px 24px rgba(0,0,0,.25); }
+
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="fit" id="fit">
+  <div class="scene" id="scene" role="application" aria-label="User-Developer-Critic triangle activity">
+    <p class="sr-only" id="kbd-help">Select a definition with Tab. Use the arrow keys to move it onto the triangle, or hold Shift with an arrow key to move it farther. After you place all three definitions, select Submit.</p>
+
+    <div class="board" aria-hidden="true">
+      <svg width="1200" height="760" viewBox="0 0 1200 760">
+        <polygon points="775,190 455,668 1095,668" fill="#a9c8dc"/>
+      </svg>
+      <div class="node" style="left:775px; top:80px">U</div>
+      <div class="label" style="left:775px; top:134px"><b>U</b>ser</div>
+      <div class="node" style="left:455px; top:668px">D</div>
+      <div class="label" style="left:455px; top:716px"><b>D</b>eveloper</div>
+      <div class="node" style="left:1095px; top:668px">C</div>
+      <div class="label" style="left:1095px; top:716px; transform:translateX(-62%)"><b>C</b>ritic</div>
+    </div>
+
+
+    <div class="side" id="side">
+      <p class="side-step">Drag each definition onto the triangle.</p>
+      <button class="submit" id="submit" disabled>Submit</button>
+
+      <div class="feedback" id="feedback" role="region" aria-labelledby="fb-title">
+        <h2 id="fb-title" tabindex="-1">Explanation</h2>
+
+        <section>
+          <h3>Chicago Public Schools</h3>
+          <p class="where">Closest to Critic</p>
+          <p>This definition centers on ethical implications and societal impact, which reflects the Critic perspective. Understanding what AI can and can’t do also draws a little on the Developer perspective, but not on its mechanisms and algorithms. The definition doesn’t mention using AI tools, so it doesn’t touch the User perspective.</p>
+        </section>
+
+        <section>
+          <h3>US Department of Labor</h3>
+          <p class="where">Between User and Critic</p>
+          <p>This definition mentions using AI technologies (User) and evaluating them responsibly (Critic). It doesn’t describe how AI systems are built or how they work, so the Developer perspective is less present.</p>
+        </section>
+
+        <section>
+          <h3>IBM</h3>
+          <p class="where">Toward the center</p>
+          <p>This definition touches all three perspectives:</p>
+          <ul>
+            <li>Understanding an AI system requires knowing its mechanisms and algorithms – the Developer perspective.</li>
+            <li>Auditing an AI system draws on both the Critic and Developer perspectives.</li>
+            <li>Using AI systems emphasizes the User perspective.</li>
+          </ul>
+        </section>
+      </div>
+      <button class="submit again" id="again">Start over</button>
+    </div>
+
+    <div class="sr-only" aria-live="polite" id="live"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // answer = center point of the sample-answer card on the triangle
+  var DEFS = [
+    {
+      id: 'cps',
+      quote: '“AI Literacy represents developing a comprehensive understanding of AI’s capabilities, limitations, ethical implications, and societal impact.”',
+      src: 'Chicago Public Schools',
+      answer: [962, 578]
+    },
+    {
+      id: 'dol',
+      quote: '“AI Literacy is a foundational set of competencies that enable individuals to use and evaluate AI technologies responsibly.”',
+      src: 'US Department of Labor',
+      answer: [1010, 330]
+    },
+    {
+      id: 'ibm',
+      quote: '“AI Literacy is the ability to understand, audit, and thoughtfully use AI systems.”',
+      src: 'IBM',
+      answer: [745, 440]
+    }
+  ];
+  var W = 1200, H = 760, SIDE_W = 336;
+  var scene = document.getElementById('scene');
+  var fit = document.getElementById('fit');
+  var btn = document.getElementById('submit');
+  var live = document.getElementById('live');
+  var scale = 1, topZ = 2, done = false;
+
+  function rescale() { scale = fit.clientWidth / W; scene.style.transform = 'scale(' + scale + ')'; }
+  window.addEventListener('resize', rescale);
+  rescale();
+
+  function makeCard(def, cls) {
+    var el = document.createElement('div');
+    el.className = 'card ' + cls;
+    el.dataset.id = def.id;
+    el.innerHTML = '<p class="quote"></p><p class="src"></p>';
+    el.querySelector('.quote').textContent = def.quote;
+    el.querySelector('.src').textContent = '– ' + def.src;
+    scene.appendChild(el);
+    return el;
+  }
+
+  // Learner cards, stacked in the left column
+  var y = 56;
+  var cards = DEFS.map(function (def) {
+    var el = makeCard(def, 'mine');
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-roledescription', 'draggable definition');
+    el.setAttribute('aria-describedby', 'kbd-help');
+    el.setAttribute('aria-label', def.quote.replace(/[“”]/g, '') + ' Source: ' + def.src + '.');
+    var c = { def: def, el: el, x: 22, y: y, home: [22, y] };
+    y += el.offsetHeight + 14;
+    place(c);
+    bind(c);
+    return c;
+  });
+  btn.style.top = (y + 6) + 'px';
+
+  function place(c) {
+    c.x = Math.max(4, Math.min(W - c.el.offsetWidth - 4, c.x));
+    c.y = Math.max(4, Math.min(H - c.el.offsetHeight - 4, c.y));
+    c.el.style.left = c.x + 'px';
+    c.el.style.top = c.y + 'px';
+  }
+  function onBoard(c) { return c.x + c.el.offsetWidth / 2 > SIDE_W; }
+  function update() {
+    var n = 0;
+    cards.forEach(function (c) {
+      var on = onBoard(c);
+      c.el.classList.toggle('placed', on);
+      if (on) n++;
+    });
+    btn.disabled = n < cards.length;
+    btn.textContent = n < cards.length ? 'Submit (' + n + ' of 3 placed)' : 'Submit';
+  }
+
+  function bind(c) {
+    var start = null;
+    c.el.addEventListener('pointerdown', function (e) {
+      if (done) return;
+      e.preventDefault();
+      c.el.setPointerCapture(e.pointerId);
+      c.el.classList.add('dragging');
+      c.el.style.zIndex = ++topZ;
+      start = { px: e.clientX, py: e.clientY, x: c.x, y: c.y };
+    });
+    c.el.addEventListener('pointermove', function (e) {
+      if (!start) return;
+      c.x = start.x + (e.clientX - start.px) / scale;
+      c.y = start.y + (e.clientY - start.py) / scale;
+      place(c);
+    });
+    function end() {
+      if (!start) return;
+      start = null;
+      c.el.classList.remove('dragging');
+      update();
+    }
+    c.el.addEventListener('pointerup', end);
+    c.el.addEventListener('pointercancel', end);
+    c.el.addEventListener('keydown', function (e) {
+      if (done) return;
+      var step = e.shiftKey ? 40 : 10, dx = 0, dy = 0;
+      if (e.key === 'ArrowLeft') dx = -step;
+      else if (e.key === 'ArrowRight') dx = step;
+      else if (e.key === 'ArrowUp') dy = -step;
+      else if (e.key === 'ArrowDown') dy = step;
+      else return;
+      e.preventDefault();
+      c.x += dx; c.y += dy;
+      c.el.style.zIndex = ++topZ;
+      place(c);
+      update();
+      live.textContent = c.def.src + (onBoard(c) ? ' definition is on the triangle.' : ' definition is in the list.');
+    });
+  }
+
+  // Re-stack once web fonts finish loading (heights can change)
+  function restack() {
+    var yy = 56;
+    cards.forEach(function (c) {
+      if (c.x === c.home[0] && c.y === c.home[1]) { c.y = yy; c.home = [22, yy]; place(c); }
+      yy += c.el.offsetHeight + 14;
+    });
+    btn.style.top = (yy + 6) + 'px';
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(restack);
+
+  function moveAll(toAnswer) {
+    cards.forEach(function (c) {
+      c.el.classList.add('moving');
+      if (toAnswer) {
+        c.x = c.def.answer[0] - c.el.offsetWidth / 2;
+        c.y = c.def.answer[1] - c.el.offsetHeight / 2;
+      } else {
+        c.x = c.home[0]; c.y = c.home[1];
+      }
+      place(c);
+      setTimeout(function () { c.el.classList.remove('moving'); }, 800);
+    });
+  }
+
+  btn.addEventListener('click', function () {
+    done = true;
+    scene.classList.add('done');
+    cards.forEach(function (c) {
+      c.el.classList.remove('placed');
+      c.el.setAttribute('aria-label', c.def.src + ' definition, in its suggested position.');
+      c.el.removeAttribute('aria-roledescription');
+      c.el.tabIndex = -1;
+    });
+    moveAll(true);
+    live.textContent = 'The definitions have moved to their suggested positions. The explanation is now showing.';
+    document.getElementById('fb-title').focus({ preventScroll: true });
+  });
+
+  document.getElementById('again').addEventListener('click', function () {
+    done = false;
+    scene.classList.remove('done');
+    cards.forEach(function (c) {
+      c.el.setAttribute('aria-label', c.def.quote.replace(/[\u201C\u201D]/g, '') + ' Source: ' + c.def.src + '.');
+      c.el.setAttribute('aria-roledescription', 'draggable definition');
+      c.el.tabIndex = 0;
+    });
+    moveAll(false);
+    update();
+    cards[0].el.focus({ preventScroll: true });
+    live.textContent = 'Activity reset. Drag each definition onto the triangle.';
+  });
+
+  update();
+})();
+</script>
+</body>
+</html>
