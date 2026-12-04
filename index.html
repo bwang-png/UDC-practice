@@ -74,8 +74,8 @@
     display: none;
     font-size: 14px; line-height: 1.5;
   }
-  .done .feedback { display: block; }
   .done .side-step, .done #submit { display: none; }
+  .done .feedback { display: block; }
   .feedback h2 { margin: 0 0 10px; font-size: 22px; line-height: 1.3; color: var(--heading); }
   .feedback .intro { margin: 0 0 14px; color: var(--muted); }
   .feedback h3 { margin: 0 0 2px; font-size: 16px; line-height: 1.35; color: var(--cardinal); }
@@ -130,12 +130,42 @@
   .card.mine { cursor: grab; touch-action: none; user-select: none; }
   .card.placed { background: var(--blue-light); border-color: var(--blue); }
   .card.moving { transition: left .7s ease, top .7s ease, background .3s ease, border-color .3s ease; }
-  .done .card { background: #ffffff; border: 2px solid var(--cardinal); cursor: default; box-shadow: 0 4px 12px rgba(0,0,0,.16); }
+  /* After Submit: suggested boxes (solid) + learner's placements (dashed tags) */
+  .card.answer { display: none; background: #ffffff; border: 2px solid var(--cardinal); box-shadow: 0 4px 12px rgba(0,0,0,.16); z-index: 3; }
+  .card.locked { cursor: default; }
+  /* After Submit: answer key layer by default; "My sort" layer shows the learner's cards */
+  .done .card.answer { display: block; animation: fadein .4s ease; }
+  .done .card.mine { display: none; }
+  .done.mysort .card.answer { display: none; }
+  .done.mysort .card.mine { display: block; animation: fadein .4s ease; }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
   .card .tag { display: none; position: absolute; top: -11px; left: 12px; background: var(--cardinal); color: #fff; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; padding: 1px 8px; border-radius: 4px; }
   .done .card .tag { display: block; }
   .board-title { display: none; position: absolute; left: 360px; top: 22px; margin: 0; padding: 6px 14px; background: var(--cardinal); color: #fff; font-size: 18px; font-weight: 700; border-radius: 6px; }
   .done .board-title { display: block; }
   .again { display: none; top: auto; bottom: 18px; }
+
+  /* Answer key / My sort switch */
+  .switch {
+    display: none;
+    position: absolute; left: 360px; top: 18px; z-index: 10;
+    padding: 5px;
+    background: #e2e2e0;
+    border-radius: 999px;
+    gap: 4px;
+  }
+  .done .switch { display: flex; }
+  .switch button {
+    font: 700 17px/1 "Source Sans 3", Arial, sans-serif;
+    padding: 11px 22px;
+    border: 0; border-radius: 999px;
+    background: transparent; color: var(--muted);
+    cursor: pointer;
+  }
+  .switch button[aria-pressed="true"] { background: #fff; color: var(--cardinal); box-shadow: 0 1px 4px rgba(0,0,0,.14); }
+  .switch button:hover:not([aria-pressed="true"]) { color: var(--text); }
+  .switch button:focus-visible { outline: 3px solid var(--cardinal); outline-offset: 2px; }
   .done .again { display: block; }
   .card.mine:focus-visible { outline: 3px solid var(--cardinal); outline-offset: 2px; }
   .card.dragging { cursor: grabbing; box-shadow: 0 10px 24px rgba(0,0,0,.25); }
@@ -162,6 +192,12 @@
     </div>
 
 
+
+    <div class="switch" role="group" aria-label="Choose what the triangle shows">
+      <button type="button" id="show-key" aria-pressed="true">Answer key</button>
+      <button type="button" id="show-mine" aria-pressed="false">My placement</button>
+    </div>
+
     <div class="side" id="side">
       <p class="side-step">Drag each definition onto the triangle.</p>
       <button class="submit" id="submit" disabled>Submit</button>
@@ -171,19 +207,16 @@
 
         <section>
           <h3>Chicago Public Schools</h3>
-          <p class="where">Closest to Critic</p>
           <p>This definition centers on ethical implications and societal impact, which reflects the Critic perspective. Understanding what AI can and can’t do also draws a little on the Developer perspective, but not on its mechanisms and algorithms. The definition doesn’t mention using AI tools, so it doesn’t touch the User perspective.</p>
         </section>
 
         <section>
           <h3>US Department of Labor</h3>
-          <p class="where">Between User and Critic</p>
           <p>This definition mentions using AI technologies (User) and evaluating them responsibly (Critic). It doesn’t describe how AI systems are built or how they work, so the Developer perspective is less present.</p>
         </section>
 
         <section>
           <h3>IBM</h3>
-          <p class="where">Toward the center</p>
           <p>This definition touches all three perspectives:</p>
           <ul>
             <li>Understanding an AI system requires knowing its mechanisms and algorithms – the Developer perspective.</li>
@@ -192,7 +225,7 @@
           </ul>
         </section>
       </div>
-      <button class="submit again" id="again">Start over</button>
+      <button class="submit again" id="again">Try again</button>
     </div>
 
     <div class="sr-only" aria-live="polite" id="live"></div>
@@ -219,7 +252,7 @@
       id: 'ibm',
       quote: '“AI Literacy is the ability to understand, audit, and thoughtfully use AI systems.”',
       src: 'IBM',
-      answer: [745, 440]
+      answer: [790, 468]
     }
   ];
   var W = 1200, H = 760, SIDE_W = 336;
@@ -322,6 +355,7 @@
 
   // Re-stack once web fonts finish loading (heights can change)
   function restack() {
+    if (done) return;
     var yy = 56;
     cards.forEach(function (c) {
       if (c.x === c.home[0] && c.y === c.home[1]) { c.y = yy; c.home = [22, yy]; place(c); }
@@ -330,44 +364,72 @@
     btn.style.top = (yy + 6) + 'px';
   }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(restack);
+  // Canvas can load this frame before it is laid out (card heights read as 0, so the
+  // cards pile on top of each other). Re-stack whenever a card gets its real size.
+  window.addEventListener('load', function () { rescale(); restack(); });
+  if ('ResizeObserver' in window) {
+    var ro = new ResizeObserver(function () { rescale(); restack(); });
+    cards.forEach(function (c) { ro.observe(c.el); });
+    ro.observe(document.body);
+  } else {
+    setTimeout(restack, 500); setTimeout(restack, 1500);
+  }
 
-  function moveAll(toAnswer) {
-    cards.forEach(function (c) {
-      c.el.classList.add('moving');
-      if (toAnswer) {
-        c.x = c.def.answer[0] - c.el.offsetWidth / 2;
-        c.y = c.def.answer[1] - c.el.offsetHeight / 2;
-      } else {
-        c.x = c.home[0]; c.y = c.home[1];
-      }
-      place(c);
-      setTimeout(function () { c.el.classList.remove('moving'); }, 800);
+  // Suggested-placement boxes (second layer, shown with the toggle)
+  var answers = DEFS.map(function (def) {
+    var el = makeCard(def, 'answer');
+    el.setAttribute('aria-hidden', 'true');
+    return { def: def, el: el };
+  });
+  function layoutAnswers() {
+    answers.forEach(function (a) {
+      a.el.style.display = 'block';
+      a.el.style.left = (a.def.answer[0] - a.el.offsetWidth / 2) + 'px';
+      a.el.style.top = (a.def.answer[1] - a.el.offsetHeight / 2) + 'px';
+      a.el.style.display = '';
     });
+  }
+  var keyBtn = document.getElementById('show-key');
+  var mineBtn = document.getElementById('show-mine');
+
+  function showMine(on) {
+    scene.classList.toggle('mysort', on);
+    keyBtn.setAttribute('aria-pressed', on ? 'false' : 'true');
+    mineBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    live.textContent = on ? 'Showing your placement.' : 'Showing the answer key.';
   }
 
   btn.addEventListener('click', function () {
     done = true;
-    scene.classList.add('done');
     cards.forEach(function (c) {
-      c.el.classList.remove('placed');
-      c.el.setAttribute('aria-label', c.def.src + ' definition, in its suggested position.');
+      c.el.classList.add('locked');
+      c.el.setAttribute('aria-label', 'Your placement: ' + c.def.src + '.');
       c.el.removeAttribute('aria-roledescription');
       c.el.tabIndex = -1;
     });
-    moveAll(true);
-    live.textContent = 'The definitions have moved to their suggested positions. The explanation is now showing.';
+    layoutAnswers();
+    scene.classList.add('done');
+    showMine(false);
+    live.textContent = 'Submitted. Showing the answer key and explanation. Select My placement to see your placements.';
     document.getElementById('fb-title').focus({ preventScroll: true });
   });
 
+  keyBtn.addEventListener('click', function () { showMine(false); });
+  mineBtn.addEventListener('click', function () { showMine(true); });
+
   document.getElementById('again').addEventListener('click', function () {
     done = false;
-    scene.classList.remove('done');
+    scene.classList.remove('done', 'mysort');
     cards.forEach(function (c) {
+      c.el.classList.remove('locked');
       c.el.setAttribute('aria-label', c.def.quote.replace(/[\u201C\u201D]/g, '') + ' Source: ' + c.def.src + '.');
       c.el.setAttribute('aria-roledescription', 'draggable definition');
       c.el.tabIndex = 0;
+      c.el.classList.add('moving');
+      c.x = c.home[0]; c.y = c.home[1];
+      place(c);
+      setTimeout(function () { c.el.classList.remove('moving'); }, 800);
     });
-    moveAll(false);
     update();
     cards[0].el.focus({ preventScroll: true });
     live.textContent = 'Activity reset. Drag each definition onto the triangle.';
